@@ -26,7 +26,17 @@ object ClaudeClient {
         val body = JSONObject()
             .put("model", model)
             .put("max_tokens", maxTokens)
-            .put("system", system)
+            // The static instructions are the same on every call, so mark them for
+            // prompt caching: within ~5 min the server re-reads them at ~10% of the cost.
+            // The image and history change every call and are sent normally.
+            .put(
+                "system", JSONArray().put(
+                    JSONObject()
+                        .put("type", "text")
+                        .put("text", system)
+                        .put("cache_control", JSONObject().put("type", "ephemeral"))
+                )
+            )
             .put(
                 "messages", JSONArray().put(
                     JSONObject()
