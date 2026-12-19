@@ -247,6 +247,18 @@ class CaptureService : Service() {
         thread.start()
         captureThread = thread
 
+        val reader = newReader()
+        imageReader = reader
+
+        virtualDisplay = mp.createVirtualDisplay(
+            "StudyLens", screenW, screenH, densityDpi,
+            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+            reader.surface, null, null
+        )
+    }
+
+    private fun newReader(): ImageReader {
+        val thread = captureThread ?: throw IllegalStateException("capture thread missing")
         val reader = ImageReader.newInstance(screenW, screenH, PixelFormat.RGBA_8888, 4)
         // Keep only the newest frame; it is converted to a Bitmap only when needed.
         reader.setOnImageAvailableListener({ r ->
@@ -263,13 +275,65 @@ class CaptureService : Service() {
                 frameCount++
             }
         }, Handler(thread.looper))
-        imageReader = reader
+        return reader
+    }
 
-        virtualDisplay = mp.createVirtualDisplay(
-            "StudyLens", screenW, screenH, densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            reader.surface, null, null
-        )
+    /**
+     * Rotation or a window-size change makes the old capture surface the wrong shape,
+     * which would throw off every tap coordinate. Rebuild the capture at the new size
+     * and refit the overlays instead of silently mis-tapping.
+     */
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        main.postDelayed({ resizeIfNeeded() }, 400)
+    }
+
+    private fun resizeIfNeeded() {
+        if (projection == null || virtualDisplay == null) return
+        val oldW = screenW
+        val oldH = screenH
+        readScreenSize()
+        if (screenW == oldW && screenH == oldH) return
+        // Auto mode relies on stable coordinates; stop it rather than act on a stale frame.
+        if (autoRunning) stopAuto("המסך הסתובב – עצרתי. הפעל שוב מצב אוטומטי.")
+        try {
+            val reader = newReader()
+            synchronized(imageLock) {
+                latestImage?.close()
+                latestImage = null
+            }
+            virtualDisplay?.resize(screenW, screenH, densityDpi)
+            virtualDisplay?.surface = reader.surface
+            try {
+                imageReader?.setOnImageAvailableListener(null, null)
+                imageReader?.close()
+            } catch (e: Exception) {
+            }
+            imageReader = reader
+        } catch (e: Exception) {
+            Toast.makeText(this, "שגיאה אחרי סיבוב המסך – הפעל מחדש", Toast.LENGTH_LONG).show()
+            return
+        }
+        refitOverlays()
+    }
+
+    private fun refitOverlays() {
+        panel?.let {
+            val lp = it.layoutParams as WindowManager.LayoutParams
+            lp.height = screenH / 2
+            try {
+                wm.updateViewLayout(it, lp)
+            } catch (e: Exception) {
+            }
+        }
+        bubble?.let {
+            bubbleParams.x = bubbleParams.x.coerceIn(0, max(0, screenW - it.width))
+            bubbleParams.y = bubbleParams.y.coerceIn(0, max(0, screenH - it.height))
+            try {
+                wm.updateViewLayout(it, bubbleParams)
+            } catch (e: Exception) {
+            }
+        }
     }
 
     // ---------------------------------------------------------------- capture
@@ -771,11 +835,13 @@ class CaptureService : Service() {
                 var next = plan.next
                 var tapped = 0
                 var typed = 0
+                var dragged = 0
                 for (action in plan.actions) {
                     if (!alive()) break
                     when (action.optString("type").lowercase()) {
                         "type" -> typed++
                         "tap" -> tapped++
+                        "drag" -> dragged++
                     }
                     val layoutChanged = perform(action, shot)
                     Thread.sleep(450)
@@ -786,7 +852,7 @@ class CaptureService : Service() {
                 }
                 synchronized(autoLog) {
                     if (autoLog.isNotEmpty()) autoLog.append("\n")
-                    autoLog.append("· סבב $r: $tapped לחיצות, $typed הקלדות, next=$next")
+                    autoLog.append("· סבב $r: $tapped לחיצות, $typed הקלדות, $dragged גרירות, next=$next")
                 }
                 if (TapService.instance?.hideKeyboardIfShown() == true) Thread.sleep(600)
                 if (!alive()) break
@@ -859,6 +925,15 @@ class CaptureService : Service() {
         val x = (ix / shot.scaleX).toFloat().coerceIn(1f, screenW - 1f)
         val y = (shot.offsetY + iy / shot.scaleY).toFloat().coerceIn(1f, screenH - 1f)
 
+        if (type == "drag") {
+            val ix2 = a.optDouble("x2", Double.NaN)
+            val iy2 = a.optDouble("y2", Double.NaN)
+            if (ix2.isNaN() || iy2.isNaN()) return false
+            val x2 = (ix2 / shot.scaleX).toFloat().coerceIn(1f, screenW - 1f)
+            val y2 = (shot.offsetY + iy2 / shot.scaleY).toFloat().coerceIn(1f, screenH - 1f)
+            svc.dragBlocking(x, y, x2, y2, screenW)
+            return true
+        }
         if (type == "tap") {
             svc.smartTap(x.roundToInt(), y.roundToInt(), screenW)
             return false

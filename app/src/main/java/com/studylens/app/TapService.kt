@@ -72,6 +72,7 @@ class TapService : AccessibilityService() {
     fun tapBlocking(x: Float, y: Float): Boolean {
         val p = Path()
         p.moveTo(x, y)
+        p.lineTo(x, y + 1f) // a zero-length contour is rejected on some devices
         val stroke = GestureDescription.StrokeDescription(p, 0, 60)
         return dispatchBlocking(GestureDescription.Builder().addStroke(stroke).build(), 60)
     }
@@ -95,6 +96,54 @@ class TapService : AccessibilityService() {
         rest.lineTo(x, yEnd - 1f)
         val second = first.continueStroke(rest, 0, 300, false)
         return dispatchBlocking(GestureDescription.Builder().addStroke(second).build(), 300)
+    }
+
+    /**
+     * Press-and-hold at the source, move to the target, release — a real drag-and-drop,
+     * for matching, ordering and slider questions. Endpoints are snapped to the nearest
+     * draggable element when one is close, to correct the model's coordinate drift.
+     */
+    fun dragBlocking(x1: Float, y1: Float, x2: Float, y2: Float, screenW: Int): Boolean {
+        val from = snapDraggable(x1, y1, screenW)
+        val to = snapDraggable(x2, y2, screenW)
+        // Hold at the source, then the continuation must START exactly where the hold ended.
+        val holdEndY = from[1] + 1f
+        val hold = Path()
+        hold.moveTo(from[0], from[1])
+        hold.lineTo(from[0], holdEndY)
+        val press = GestureDescription.StrokeDescription(hold, 0, 500, true)
+        if (!dispatchBlocking(GestureDescription.Builder().addStroke(press).build(), 500)) {
+            return false
+        }
+        val move = Path()
+        move.moveTo(from[0], holdEndY)
+        move.lineTo(to[0], to[1])
+        val release = press.continueStroke(move, 0, 600, false)
+        return dispatchBlocking(GestureDescription.Builder().addStroke(release).build(), 600)
+    }
+
+    private fun snapDraggable(x: Float, y: Float, screenW: Int): FloatArray {
+        val maxD = (screenW * 0.08f).let { (it * it).toLong() }
+        var best: Rect? = null
+        var bestD = Long.MAX_VALUE
+        val r = Rect()
+        for (node in allNodes()) {
+            if (!node.isLongClickable && !node.isClickable) continue
+            node.getBoundsInScreen(r)
+            if (r.width() <= 0 || r.height() <= 0) continue
+            val cx = r.exactCenterX()
+            val cy = r.exactCenterY()
+            val d = ((cx - x) * (cx - x) + (cy - y) * (cy - y)).toLong()
+            if (d < bestD) {
+                bestD = d
+                best = Rect(r)
+            }
+        }
+        return if (best != null && bestD <= maxD) {
+            floatArrayOf(best.exactCenterX(), best.exactCenterY())
+        } else {
+            floatArrayOf(x, y)
+        }
     }
 
     /** Finds an editable field at (x, y) without tapping it. */

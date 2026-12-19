@@ -32,11 +32,13 @@ Each turn:
 - Handle questions fully visible and unanswered (nothing selected/typed, not listed as done). Skip a question cut off at the bottom.
 - Multiple choice / true-false: tap the correct option's radio/checkbox or its text.
 - Fill-in / open: type at the input field center; keep open answers short.
-- Dropdown (also matching): only tap to open it, then next="stay".
+- Dropdown: only tap to open it, then next="stay"; next turn tap the right option.
+- Matching / ordering / drag-to-fill: drag an item onto its target with type "drag" (x,y = item center, x2,y2 = target center).
+- Slider: drag from the handle (x,y) to the target position (x2,y2).
 - Never tap submit/finish/send (Submit, Finish, Send, הגש, סיים, שלח); on reaching one, next="done".
 - A "Next"/"הבא" page button: only after all visible questions are answered, as the last action, then next="stay".
 Reply with JSON only, no code fences:
-{"answers":"...","actions":[{"type":"tap","x":0,"y":0},{"type":"type","x":0,"y":0,"text":"..."}],"next":"scroll"}
+{"answers":"...","actions":[{"type":"tap","x":0,"y":0},{"type":"type","x":0,"y":0,"text":"..."},{"type":"drag","x":0,"y":0,"x2":0,"y2":0}],"next":"scroll"}
 answers: one line per question answered now, in the questions' language: שאלה N: <first 3-6 words> → <answer>. Empty if none.
 next: "scroll" = more below; "stay" = re-capture without scrolling; "done" = no more questions.
 """.trimIndent()
