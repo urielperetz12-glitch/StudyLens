@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">StudyLens</string>
+    <string name="a11y_label">StudyLens – מצב אוטומטי</string>
+    <string name="a11y_description">מאפשר ל-StudyLens ללחוץ על תשובות, להקליד בשדות ולגלול את המסך במצב האוטומטי. השירות פועל רק כשאתה מפעיל מצב אוטומטי מהכפתור הצף.</string>
+</resources>
