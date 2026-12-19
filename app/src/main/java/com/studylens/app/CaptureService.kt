@@ -769,14 +769,24 @@ class CaptureService : Service() {
 
                 setPill(session, "⏹ עצור · סבב $r · מסמן")
                 var next = plan.next
+                var tapped = 0
+                var typed = 0
                 for (action in plan.actions) {
                     if (!alive()) break
+                    when (action.optString("type").lowercase()) {
+                        "type" -> typed++
+                        "tap" -> tapped++
+                    }
                     val layoutChanged = perform(action, shot)
                     Thread.sleep(450)
                     if (layoutChanged) {
                         next = "stay" // re-capture before using more coordinates
                         break
                     }
+                }
+                synchronized(autoLog) {
+                    if (autoLog.isNotEmpty()) autoLog.append("\n")
+                    autoLog.append("· סבב $r: $tapped לחיצות, $typed הקלדות, next=$next")
                 }
                 if (TapService.instance?.hideKeyboardIfShown() == true) Thread.sleep(600)
                 if (!alive()) break
@@ -850,17 +860,17 @@ class CaptureService : Service() {
         val y = (shot.offsetY + iy / shot.scaleY).toFloat().coerceIn(1f, screenH - 1f)
 
         if (type == "tap") {
-            svc.tapBlocking(x, y)
+            svc.smartTap(x.roundToInt(), y.roundToInt(), screenW)
             return false
         }
         if (type == "type") {
             val text = a.optString("text")
-            // Prefer setting the text directly (no keyboard, no layout jump).
-            val direct = svc.findEditableAt(x.roundToInt(), y.roundToInt())
+            // Prefer setting the text directly on the field (no keyboard, no layout jump).
+            val direct = svc.findEditableAt(x.roundToInt(), y.roundToInt(), screenW)
             if (direct != null && svc.setText(direct, text)) return false
-            svc.tapBlocking(x, y)
+            svc.smartTap(x.roundToInt(), y.roundToInt(), screenW)
             Thread.sleep(700)
-            val node = svc.focusedEditable() ?: svc.findEditableAt(x.roundToInt(), y.roundToInt())
+            val node = svc.focusedEditable() ?: svc.findEditableAt(x.roundToInt(), y.roundToInt(), screenW)
             if (node != null) svc.setText(node, text)
             return true
         }

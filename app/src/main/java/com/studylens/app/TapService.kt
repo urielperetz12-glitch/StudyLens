@@ -98,31 +98,100 @@ class TapService : AccessibilityService() {
     }
 
     /** Finds an editable field at (x, y) without tapping it. */
-    fun findEditableAt(x: Int, y: Int): AccessibilityNodeInfo? {
-        val root = rootInActiveWindow ?: return null
-        var best: AccessibilityNodeInfo? = null
-        var bestArea = Long.MAX_VALUE
+    private fun allNodes(): List<AccessibilityNodeInfo> {
+        val out = ArrayList<AccessibilityNodeInfo>()
+        val root = rootInActiveWindow ?: return out
         val stack = ArrayList<AccessibilityNodeInfo>()
         stack.add(root)
-        val r = Rect()
         var visited = 0
-        while (stack.isNotEmpty() && visited < 4000) {
+        while (stack.isNotEmpty() && visited < 5000) {
             val node = stack.removeAt(stack.size - 1)
             visited++
-            node.getBoundsInScreen(r)
-            if (!r.contains(x, y)) continue
-            if (node.isEditable) {
-                val area = r.width().toLong() * r.height().toLong()
-                if (area < bestArea) {
-                    best = node
-                    bestArea = area
-                }
-            }
+            out.add(node)
             for (i in 0 until node.childCount) {
                 node.getChild(i)?.let { stack.add(it) }
             }
         }
-        return best
+        return out
+    }
+
+    private fun dist2(r: Rect, x: Int, y: Int): Long {
+        val cx = r.exactCenterX()
+        val cy = r.exactCenterY()
+        val dx = (cx - x).toLong()
+        val dy = (cy - y).toLong()
+        return dx * dx + dy * dy
+    }
+
+    /**
+     * Taps the real clickable/checkable element at (or nearest to) the model's point.
+     * Vision models are imprecise at pixels, so we snap to the actual control instead of
+     * tapping blind. Prefers ACTION_CLICK on the element (exact), then a tap on its center,
+     * then a raw tap at the given point.
+     */
+    fun smartTap(x: Int, y: Int, screenW: Int): Boolean {
+        val maxDist2 = (screenW * 0.1f).let { (it * it).toLong() }
+        var contained: AccessibilityNodeInfo? = null
+        var containedArea = Long.MAX_VALUE
+        var nearest: AccessibilityNodeInfo? = null
+        var nearestD = Long.MAX_VALUE
+        val r = Rect()
+        for (node in allNodes()) {
+            if (!node.isClickable && !node.isCheckable) continue
+            node.getBoundsInScreen(r)
+            if (r.width() <= 0 || r.height() <= 0) continue
+            if (r.contains(x, y)) {
+                val area = r.width().toLong() * r.height().toLong()
+                if (area < containedArea) {
+                    containedArea = area
+                    contained = node
+                }
+            } else {
+                val d = dist2(r, x, y)
+                if (d < nearestD) {
+                    nearestD = d
+                    nearest = node
+                }
+            }
+        }
+        val target = contained ?: (if (nearestD <= maxDist2) nearest else null)
+        if (target != null) {
+            var clickable: AccessibilityNodeInfo? = target
+            while (clickable != null && !clickable.isClickable) clickable = clickable.parent
+            if (clickable != null && clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+            target.getBoundsInScreen(r)
+            return tapBlocking(r.exactCenterX(), r.exactCenterY())
+        }
+        return tapBlocking(x.toFloat(), y.toFloat())
+    }
+
+    /** Smallest editable node containing the point, else the nearest one within ~12% of width. */
+    fun findEditableAt(x: Int, y: Int, screenW: Int = 0): AccessibilityNodeInfo? {
+        var contained: AccessibilityNodeInfo? = null
+        var containedArea = Long.MAX_VALUE
+        var nearest: AccessibilityNodeInfo? = null
+        var nearestD = Long.MAX_VALUE
+        val r = Rect()
+        for (node in allNodes()) {
+            if (!node.isEditable) continue
+            node.getBoundsInScreen(r)
+            if (r.contains(x, y)) {
+                val area = r.width().toLong() * r.height().toLong()
+                if (area < containedArea) {
+                    containedArea = area
+                    contained = node
+                }
+            } else {
+                val d = dist2(r, x, y)
+                if (d < nearestD) {
+                    nearestD = d
+                    nearest = node
+                }
+            }
+        }
+        if (contained != null) return contained
+        if (screenW > 0 && nearestD <= (screenW * 0.12f).let { (it * it).toLong() }) return nearest
+        return null
     }
 
     fun focusedEditable(): AccessibilityNodeInfo? {
