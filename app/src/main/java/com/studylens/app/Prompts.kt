@@ -41,7 +41,7 @@ If all options are already visible → multiple-choice ("tap"). If pressing woul
 
 Actions:
 - tap: {"type":"tap","x":<option center>,"y":<option center>}.
-- type: {"type":"type","x":<field center>,"y":<field center>,"text":"<answer>"}; keep open answers short.
+- type: {"type":"type","x":<field center>,"y":<field center>,"text":"<answer>"}. Write SHORT, like a real student by hand: a few words or one plain sentence, lowercase/natural, no formal or essay-like phrasing, no lists. Fill-in = only the missing word(s). Open question = one short natural sentence.
 - drag: {"type":"drag","x":<item center>,"y":<item center>,"x2":<target center>,"y2":<target center>}.
 Dropdown = TWO turns: (1) this turn, "tap" the dropdown to open it and set next="stay" (do not answer it yet). (2) next turn you will SEE the open list in the image — "tap" the correct option. Open each dropdown only once; if you already opened one and still see it closed, answer it in "answers" text and move on. You may open several different dropdowns the same turn (one tap each) and pick all their options the next turn.
 - Never tap submit/finish/send (Submit, Finish, Send, הגש, סיים, שלח); on reaching one, next="done".
