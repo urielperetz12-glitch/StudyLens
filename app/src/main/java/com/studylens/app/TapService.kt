@@ -146,6 +146,35 @@ class TapService : AccessibilityService() {
         }
     }
 
+    /** Clicks the on-screen element whose text matches, after a dropdown/list has opened. */
+    fun clickByText(text: String): Boolean {
+        val needle = text.trim()
+        if (needle.isEmpty()) return false
+        val nodes = allNodes()
+        val r = Rect()
+        // Exact match first, then a contains match.
+        for (exact in booleanArrayOf(true, false)) {
+            for (node in nodes) {
+                val label = ((node.text?.toString() ?: "") + " " +
+                    (node.contentDescription?.toString() ?: "")).trim()
+                if (label.isEmpty()) continue
+                val hit = if (exact) {
+                    (node.text?.toString()?.trim() == needle) ||
+                        (node.contentDescription?.toString()?.trim() == needle)
+                } else {
+                    label.contains(needle)
+                }
+                if (!hit) continue
+                var n: AccessibilityNodeInfo? = node
+                while (n != null && !n.isClickable) n = n.parent
+                if (n != null && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                node.getBoundsInScreen(r)
+                if (r.width() > 0 && r.height() > 0) return tapBlocking(r.exactCenterX(), r.exactCenterY())
+            }
+        }
+        return false
+    }
+
     /** Finds an editable field at (x, y) without tapping it. */
     private fun allNodes(): List<AccessibilityNodeInfo> {
         val out = ArrayList<AccessibilityNodeInfo>()

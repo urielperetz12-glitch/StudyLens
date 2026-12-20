@@ -807,6 +807,7 @@ class CaptureService : Service() {
         var prevPrint: IntArray? = null
         var prevNext = ""
         var stuck = 0
+        var noChange = 0
         try {
             var round = 0
             while (alive()) {
@@ -821,9 +822,10 @@ class CaptureService : Service() {
                 val print = fingerprint(frame)
                 val prev = prevPrint
                 prevPrint = print
+                val same = prev != null && sameScreen(prev, print)
 
                 // The last scroll did nothing -> probably the end of the page.
-                if (prev != null && prevNext == "scroll" && sameScreen(prev, print)) {
+                if (prevNext == "scroll" && same) {
                     frame.recycle()
                     stuck++
                     if (stuck >= 2) {
@@ -835,6 +837,15 @@ class CaptureService : Service() {
                     continue
                 }
                 stuck = 0
+
+                // The screen hasn't changed for several rounds -> the model is looping on the
+                // same question (e.g. a dropdown it keeps reopening). Stop before burning credits.
+                if (same) noChange++ else noChange = 0
+                if (noChange >= 3) {
+                    frame.recycle()
+                    endMessage = "נתקעתי על אותה שאלה (כנראה תפריט נפתח או שאלת גרירה) — עצרתי כדי לא לבזבז קרדיטים. ענה עליה ידנית לפי התשובה למעלה."
+                    break
+                }
 
                 val shot = encode(frame)
                 frame.recycle()
@@ -861,6 +872,7 @@ class CaptureService : Service() {
                 var tapped = 0
                 var typed = 0
                 var dragged = 0
+                var selected = 0
                 // Run the WHOLE plan the model made for this screen, in order, instead of one
                 // action per look. The keyboard is closed between actions so coordinates stay valid.
                 for (action in plan.actions) {
@@ -869,6 +881,7 @@ class CaptureService : Service() {
                         "type" -> typed++
                         "tap" -> tapped++
                         "drag" -> dragged++
+                        "select" -> selected++
                     }
                     perform(action, shot)
                     if (TapService.instance?.hideKeyboardIfShown() == true) Thread.sleep(500)
@@ -876,7 +889,7 @@ class CaptureService : Service() {
                 }
                 synchronized(autoLog) {
                     if (autoLog.isNotEmpty()) autoLog.append("\n")
-                    autoLog.append("· סבב $r: $tapped לחיצות, $typed הקלדות, $dragged גרירות, next=$next")
+                    autoLog.append("· סבב $r: $tapped לחיצות, $typed הקלדות, $selected בחירות, $dragged גרירות, next=$next")
                 }
                 if (TapService.instance?.hideKeyboardIfShown() == true) Thread.sleep(500)
                 if (!alive()) break
@@ -949,6 +962,15 @@ class CaptureService : Service() {
         val x = (ix / shot.scaleX).toFloat().coerceIn(1f, screenW - 1f)
         val y = (shot.offsetY + iy / shot.scaleY).toFloat().coerceIn(1f, screenH - 1f)
 
+        if (type == "select") {
+            // Open the dropdown at (x,y), then pick the option by its text — all in one round,
+            // so there is no open-then-reopen loop.
+            val text = a.optString("text")
+            svc.smartTap(x.roundToInt(), y.roundToInt(), screenW)
+            Thread.sleep(650)
+            svc.clickByText(text)
+            return true
+        }
         if (type == "drag") {
             val ix2 = a.optDouble("x2", Double.NaN)
             val iy2 = a.optDouble("y2", Double.NaN)
