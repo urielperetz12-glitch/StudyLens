@@ -146,23 +146,25 @@ class TapService : AccessibilityService() {
         }
     }
 
+    private fun norm(s: String?): String =
+        (s ?: "").replace(Regex("\\s+"), " ").trim()
+
     /** Clicks the on-screen element whose text matches, after a dropdown/list has opened. */
     fun clickByText(text: String): Boolean {
-        val needle = text.trim()
+        val needle = norm(text)
         if (needle.isEmpty()) return false
         val nodes = allNodes()
         val r = Rect()
-        // Exact match first, then a contains match.
+        // Exact (normalized) match first, then a contains match.
         for (exact in booleanArrayOf(true, false)) {
             for (node in nodes) {
-                val label = ((node.text?.toString() ?: "") + " " +
-                    (node.contentDescription?.toString() ?: "")).trim()
-                if (label.isEmpty()) continue
+                val t = norm(node.text?.toString())
+                val cd = norm(node.contentDescription?.toString())
+                if (t.isEmpty() && cd.isEmpty()) continue
                 val hit = if (exact) {
-                    (node.text?.toString()?.trim() == needle) ||
-                        (node.contentDescription?.toString()?.trim() == needle)
+                    t == needle || cd == needle
                 } else {
-                    label.contains(needle)
+                    t.contains(needle) || cd.contains(needle)
                 }
                 if (!hit) continue
                 var n: AccessibilityNodeInfo? = node
