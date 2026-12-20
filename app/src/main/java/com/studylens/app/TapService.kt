@@ -178,13 +178,29 @@ class TapService : AccessibilityService() {
     }
 
     /** Finds an editable field at (x, y) without tapping it. */
+    /** Roots of every open window except our own overlays — so dropdown popups are included. */
+    private fun roots(): List<AccessibilityNodeInfo> {
+        val out = ArrayList<AccessibilityNodeInfo>()
+        try {
+            for (w in windows) {
+                val root = w.root ?: continue
+                if (root.packageName == packageName) continue // skip StudyLens' own overlays
+                out.add(root)
+            }
+        } catch (e: Exception) {
+            // windows not available; fall through
+        }
+        if (out.isEmpty()) {
+            rootInActiveWindow?.let { if (it.packageName != packageName) out.add(it) }
+        }
+        return out
+    }
+
     private fun allNodes(): List<AccessibilityNodeInfo> {
         val out = ArrayList<AccessibilityNodeInfo>()
-        val root = rootInActiveWindow ?: return out
-        val stack = ArrayList<AccessibilityNodeInfo>()
-        stack.add(root)
+        val stack = ArrayList<AccessibilityNodeInfo>(roots())
         var visited = 0
-        while (stack.isNotEmpty() && visited < 5000) {
+        while (stack.isNotEmpty() && visited < 6000) {
             val node = stack.removeAt(stack.size - 1)
             visited++
             out.add(node)

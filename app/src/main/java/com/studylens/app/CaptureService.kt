@@ -967,7 +967,7 @@ class CaptureService : Service() {
             // so there is no open-then-reopen loop.
             val text = a.optString("text")
             svc.smartTap(x.roundToInt(), y.roundToInt(), screenW)
-            Thread.sleep(650)
+            Thread.sleep(850) // let the dropdown popup window open and register
             svc.clickByText(text)
             return true
         }
