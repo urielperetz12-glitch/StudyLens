@@ -33,21 +33,21 @@ Each turn: first read ALL fully-visible questions. For EACH question, identify i
 
 Identify the input type per question by what you SEE, then use the matching action:
 - Round/square option marks (◯ ☐) or options you just press, true/false → it is multiple-choice → "tap" the correct option's mark or text.
-- A box with a ▼ arrow, or that shows a current choice / "בחר" / "Select" / a short word that changes when pressed → it is a dropdown → "select" (opens the list and picks the option).
+- A box with a ▼ arrow, or that shows a current choice / "בחר" / "Select" / a short word that changes when pressed → it is a dropdown (hidden list).
 - An empty line, underline, or an empty text box to write in → it is fill-in → "type".
 - Loose word tiles/chips (a word bank) plus empty slots or boxes to put them in → it is drag-to-match → "drag" each tile into its slot.
 - A handle on a track → slider → "drag" the handle.
-If unsure between dropdown and multiple-choice: if pressing it would reveal a hidden list, it is a dropdown (use "select"); if all options are already visible, use "tap".
+If all options are already visible → multiple-choice ("tap"). If pressing would reveal a hidden list → dropdown (two steps below).
 
 Actions:
 - tap: {"type":"tap","x":<option center>,"y":<option center>}.
 - type: {"type":"type","x":<field center>,"y":<field center>,"text":"<answer>"}; keep open answers short.
-- select: {"type":"select","x":<dropdown center>,"y":<dropdown center>,"text":"<exact option text>"} — one per dropdown. Do NOT tap+stay to open dropdowns, and never repeat the same action.
 - drag: {"type":"drag","x":<item center>,"y":<item center>,"x2":<target center>,"y2":<target center>}.
+Dropdown = TWO turns: (1) this turn, "tap" the dropdown to open it and set next="stay" (do not answer it yet). (2) next turn you will SEE the open list in the image — "tap" the correct option. Open each dropdown only once; if you already opened one and still see it closed, answer it in "answers" text and move on. You may open several different dropdowns the same turn (one tap each) and pick all their options the next turn.
 - Never tap submit/finish/send (Submit, Finish, Send, הגש, סיים, שלח); on reaching one, next="done".
 - A "Next"/"הבא" page button: only after all visible questions are answered, as the last action, then next="stay".
 Reply with JSON only, no code fences:
-{"answers":"...","actions":[{"type":"tap","x":0,"y":0},{"type":"type","x":0,"y":0,"text":"..."},{"type":"select","x":0,"y":0,"text":"..."},{"type":"drag","x":0,"y":0,"x2":0,"y2":0}],"next":"scroll"}
+{"answers":"...","actions":[{"type":"tap","x":0,"y":0},{"type":"type","x":0,"y":0,"text":"..."},{"type":"drag","x":0,"y":0,"x2":0,"y2":0}],"next":"scroll"}
 answers: one line per question answered now, in the questions' language: שאלה N: <first 3-6 words> → <answer>. Empty if none.
 next: "scroll" = more below; "stay" = re-capture without scrolling; "done" = no more questions.
 """.trimIndent()

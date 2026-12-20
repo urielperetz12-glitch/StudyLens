@@ -167,11 +167,15 @@ class TapService : AccessibilityService() {
                     t.contains(needle) || cd.contains(needle)
                 }
                 if (!hit) continue
-                var n: AccessibilityNodeInfo? = node
-                while (n != null && !n.isClickable) n = n.parent
-                if (n != null && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
+                // Prefer a real touch on the matching element (works on web content too).
                 node.getBoundsInScreen(r)
                 if (r.width() > 0 && r.height() > 0) return tapBlocking(r.exactCenterX(), r.exactCenterY())
+                var n: AccessibilityNodeInfo? = node.parent
+                while (n != null) {
+                    n.getBoundsInScreen(r)
+                    if (r.width() > 0 && r.height() > 0) return tapBlocking(r.exactCenterX(), r.exactCenterY())
+                    n = n.parent
+                }
             }
         }
         return false
@@ -250,13 +254,13 @@ class TapService : AccessibilityService() {
                 }
             }
         }
+        // Use a REAL touch at the element center, not ACTION_CLICK: a dispatched tap works on
+        // web content inside a browser (where ACTION_CLICK often silently does nothing) and the
+        // user sees the control actually react.
         val target = contained ?: (if (nearestD <= maxDist2) nearest else null)
         if (target != null) {
-            var clickable: AccessibilityNodeInfo? = target
-            while (clickable != null && !clickable.isClickable) clickable = clickable.parent
-            if (clickable != null && clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true
             target.getBoundsInScreen(r)
-            return tapBlocking(r.exactCenterX(), r.exactCenterY())
+            if (r.width() > 0 && r.height() > 0) return tapBlocking(r.exactCenterX(), r.exactCenterY())
         }
         return tapBlocking(x.toFloat(), y.toFloat())
     }
