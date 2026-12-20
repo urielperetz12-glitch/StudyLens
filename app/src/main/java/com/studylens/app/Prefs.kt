@@ -9,6 +9,8 @@ object Prefs {
     private const val KEY_API = "api_key"
     private const val KEY_MODEL = "model"
     private const val KEY_ECO = "eco"
+    private const val KEY_HISTORY = "history"
+    private const val KEY_RESULT = "last_result"
 
     private fun prefs(ctx: Context): SharedPreferences =
         ctx.getSharedPreferences(NAME, Context.MODE_PRIVATE)
@@ -35,6 +37,23 @@ object Prefs {
 
     /** Economy mode: smaller screenshot (long side 1200 instead of 1568), ~45% fewer image tokens. */
     fun eco(ctx: Context): Boolean = prefs(ctx).getBoolean(KEY_ECO, false)
+
+    // The answers survive closing the app, so the user can reopen them without a new API call.
+    fun loadHistory(ctx: Context): String = prefs(ctx).getString(KEY_HISTORY, "") ?: ""
+
+    fun saveHistory(ctx: Context, history: String) {
+        prefs(ctx).edit().putString(KEY_HISTORY, history).apply()
+    }
+
+    fun lastResult(ctx: Context): String = prefs(ctx).getString(KEY_RESULT, "") ?: ""
+
+    fun saveResult(ctx: Context, text: String) {
+        prefs(ctx).edit().putString(KEY_RESULT, text).apply()
+    }
+
+    fun clearSaved(ctx: Context) {
+        prefs(ctx).edit().remove(KEY_HISTORY).remove(KEY_RESULT).apply()
+    }
 
     fun save(ctx: Context, apiKey: String, model: String, eco: Boolean) {
         prefs(ctx).edit()

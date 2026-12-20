@@ -113,6 +113,7 @@ class CaptureService : Service() {
     private lateinit var bubbleParams: WindowManager.LayoutParams
     private lateinit var mainBtn: TextView
     private lateinit var autoBtn: TextView
+    private lateinit var historyBtn: TextView
     private var panel: LinearLayout? = null
     private lateinit var panelText: TextView
     private lateinit var panelScroll: ScrollView
@@ -136,6 +137,9 @@ class CaptureService : Service() {
     override fun onCreate() {
         super.onCreate()
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        // Restore the previous session's answers so they can be reopened without a new call.
+        val saved = Prefs.loadHistory(this)
+        if (saved.isNotEmpty()) synchronized(history) { history.append(saved) }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -511,9 +515,10 @@ class CaptureService : Service() {
         wm.addView(p, pp)
         panel = p
 
-        // 2) Draggable floating buttons: 🔍 analyze, ⚡ auto mode.
+        // 2) Draggable floating buttons: 🔍 analyze, ⚡ auto mode, 📄 reopen saved answers.
         mainBtn = roundButton("🔍", 60, Color.parseColor("#3F51B5"), 24f)
         autoBtn = roundButton("⚡", 46, Color.parseColor("#FF8F00"), 19f)
+        historyBtn = roundButton("📄", 46, Color.parseColor("#455A64"), 19f)
         val b = LinearLayout(this)
         b.orientation = LinearLayout.VERTICAL
         b.gravity = Gravity.CENTER_HORIZONTAL
@@ -522,12 +527,16 @@ class CaptureService : Service() {
         val autoLp = LinearLayout.LayoutParams(dp(46), dp(46))
         autoLp.topMargin = dp(10)
         b.addView(autoBtn, autoLp)
+        val histLp = LinearLayout.LayoutParams(dp(46), dp(46))
+        histLp.topMargin = dp(10)
+        b.addView(historyBtn, histLp)
         bubbleParams = overlayParams(wrap, wrap, notFocusable)
         bubbleParams.gravity = Gravity.TOP or Gravity.LEFT
         bubbleParams.x = max(0, screenW - dp(84))
-        bubbleParams.y = screenH / 3
+        bubbleParams.y = screenH / 4
         mainBtn.setOnTouchListener(DragTouch { onMainClick() })
         autoBtn.setOnTouchListener(DragTouch { onAutoClick() })
+        historyBtn.setOnTouchListener(DragTouch { onHistoryClick() })
         wm.addView(b, bubbleParams)
         bubble = b
 
@@ -643,6 +652,7 @@ class CaptureService : Service() {
                 val nl = history.indexOf("\n")
                 if (nl >= 0) history.delete(0, nl + 1) // don't keep a half line
             }
+            Prefs.saveHistory(this, history.toString())
         }
     }
 
@@ -670,7 +680,19 @@ class CaptureService : Service() {
 
     private fun resetHistory() {
         synchronized(history) { history.setLength(0) }
-        showPanel("ההיסטוריה נוקתה. הלחיצה הבאה תענה על כל השאלות שעל המסך.")
+        Prefs.clearSaved(this)
+        showPanel("ההיסטוריה והתשובות השמורות נוקו. הפעולה הבאה מתחילה מההתחלה.")
+    }
+
+    /** Reopens the last saved answers with no API call (free). */
+    private fun onHistoryClick() {
+        if (busy) return
+        val saved = Prefs.lastResult(this).ifBlank { synchronized(history) { history.toString() } }
+        if (saved.isBlank()) {
+            showPanel("אין עדיין תשובות שמורות. לחץ 🔍 כדי לקבל תשובות.")
+        } else {
+            showPanel(saved)
+        }
     }
 
     // ---------------------------------------------------------------- manual mode
@@ -707,6 +729,7 @@ class CaptureService : Service() {
             } catch (e: Exception) {
                 "שגיאה: ${e.message ?: e.javaClass.simpleName}"
             }
+            if (!result.startsWith("שגיאה")) Prefs.saveResult(this, result)
             main.post {
                 busy = false
                 if (running) {
@@ -772,7 +795,9 @@ class CaptureService : Service() {
         bubble?.visibility = View.VISIBLE
         setBusy(false)
         val log = synchronized(autoLog) { autoLog.toString().trim() }
-        showPanel(if (log.isEmpty()) message else "$message\n\n$log")
+        val full = if (log.isEmpty()) message else "$message\n\n$log"
+        if (log.isNotEmpty()) Prefs.saveResult(this, full)
+        showPanel(full)
     }
 
     private fun runAuto(session: Int, key: String, model: String) {
@@ -836,6 +861,8 @@ class CaptureService : Service() {
                 var tapped = 0
                 var typed = 0
                 var dragged = 0
+                // Run the WHOLE plan the model made for this screen, in order, instead of one
+                // action per look. The keyboard is closed between actions so coordinates stay valid.
                 for (action in plan.actions) {
                     if (!alive()) break
                     when (action.optString("type").lowercase()) {
@@ -843,18 +870,15 @@ class CaptureService : Service() {
                         "tap" -> tapped++
                         "drag" -> dragged++
                     }
-                    val layoutChanged = perform(action, shot)
-                    Thread.sleep(450)
-                    if (layoutChanged) {
-                        next = "stay" // re-capture before using more coordinates
-                        break
-                    }
+                    perform(action, shot)
+                    if (TapService.instance?.hideKeyboardIfShown() == true) Thread.sleep(500)
+                    Thread.sleep(400)
                 }
                 synchronized(autoLog) {
                     if (autoLog.isNotEmpty()) autoLog.append("\n")
                     autoLog.append("· סבב $r: $tapped לחיצות, $typed הקלדות, $dragged גרירות, next=$next")
                 }
-                if (TapService.instance?.hideKeyboardIfShown() == true) Thread.sleep(600)
+                if (TapService.instance?.hideKeyboardIfShown() == true) Thread.sleep(500)
                 if (!alive()) break
 
                 when (next) {

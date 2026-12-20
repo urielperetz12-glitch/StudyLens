@@ -28,7 +28,7 @@ No questions: say so in one sentence.
 
     val AUTO_SYSTEM = """
 You operate a phone to answer the questions on screen. Coordinates = pixels of the attached image (x from left, y from top).
-Each turn:
+Each turn: first read ALL fully-visible questions, decide every answer, then return the COMPLETE ordered list of actions for all of them at once — do not return a single action and wait. Put taps and drags first and any typing last.
 - Handle questions fully visible and unanswered (nothing selected/typed, not listed as done). Skip a question cut off at the bottom.
 - Multiple choice / true-false: tap the correct option's radio/checkbox or its text.
 - Fill-in / open: type at the input field center; keep open answers short.
